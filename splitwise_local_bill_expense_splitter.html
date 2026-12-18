@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SplitWise Local — Bill &amp; Expense Splitter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active {
+      background-color: #4f46e5;
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);
+    }
+    .dark .tab-active {
+      background-color: #6366f1;
+      color: #ffffff;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.35); border-radius: 9999px; }
+    .modal-backdrop { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in { animation: fadeSlideUp 0.18s ease-out; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="split" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">SplitMate</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block leading-none">Smart bill &amp; expense splitter</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <select id="groupSelector" aria-label="Select group" class="h-9 max-w-[140px] sm:max-w-[180px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+        </select>
+        <button id="openNewGroupBtn" title="New Group" class="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center gap-1.5 text-sm font-medium transition">
+          <i data-lucide="folder-plus" class="w-4 h-4"></i>
+          <span class="hidden md:inline">New Group</span>
+        </button>
+        <select id="currencySelector" aria-label="Currency" class="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-brand-500">
+          <option value="INR">₹ INR</option>
+          <option value="USD">$ USD</option>
+          <option value="EUR">€ EUR</option>
+          <option value="GBP">£ GBP</option>
+          <option value="JPY">¥ JPY</option>
+        </select>
+        <button id="themeToggleBtn" title="Toggle theme" class="h-9 w-9 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="moon" id="themeIcon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+    <!-- Summary KPIs -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
+          <span>Total Group Spend</span>
+          <i data-lucide="wallet" class="w-4 h-4 text-brand-500"></i>
+        </div>
+        <div id="kpiTotal" class="text-xl sm:text-2xl font-bold tracking-tight">₹0</div>
+        <div id="kpiCount" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">0 expenses</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
+          <span>Average / Person</span>
+          <i data-lucide="users" class="w-4 h-4 text-sky-500"></i>
+        </div>
+        <div id="kpiAvg" class="text-xl sm:text-2xl font-bold tracking-tight">₹0</div>
+        <div id="kpiMembers" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">0 members</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
+          <span>Transfers Needed</span>
+          <i data-lucide="arrow-left-right" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div id="kpiTransfers" class="text-xl sm:text-2xl font-bold tracking-tight">0</div>
+        <div id="kpiSettledState" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">All settled</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
+          <span>Top Spender</span>
+          <i data-lucide="award" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div id="kpiTopSpender" class="text-xl sm:text-2xl font-bold tracking-tight truncate">—</div>
+        <div id="kpiTopAmount" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">₹0 paid</div>
+      </div>
+    </section>
+
+    <!-- Action Bar + Tabs -->
+    <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="inline-flex bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm w-full sm:w-auto overflow-x-auto">
+        <button data-tab="expenses" class="tab-btn tab-active flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap flex items-center justify-center gap-1.5">
+          <i data-lucide="receipt" class="w-4 h-4"></i>
+          <span>Expenses</span>
+        </button>
+        <button data-tab="balances" class="tab-btn flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap flex items-center justify-center gap-1.5">
+          <i data-lucide="scale" class="w-4 h-4"></i>
+          <span>Balances</span>
+        </button>
+        <button data-tab="analytics" class="tab-btn flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap flex items-center justify-center gap-1.5">
+          <i data-lucide="pie-chart" class="w-4 h-4"></i>
+          <span>Charts</span>
+        </button>
+        <button data-tab="members" class="tab-btn flex-1 sm:flex-none px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap flex items-center justify-center gap-1.5">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>People</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="copySummaryBtn" class="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Copy Summary</span>
+        </button>
+        <button id="exportCsvBtn" class="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">CSV</span>
+        </button>
+        <button id="openAddExpenseBtn" class="h-10 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold flex items-center gap-1.5 shadow-sm transition ml-auto sm:ml-0">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Add Expense</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB: EXPENSES -->
+    <section id="tab-expenses" class="tab-panel space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+        <div class="flex flex-col md:flex-row md:items-center gap-3">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="searchInput" type="text" placeholder="Search expenses or payers..." class="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div id="categoryFilterBar" class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+          </div>
+        </div>
+      </div>
+
+      <div id="expenseList" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB: BALANCES -->
+    <section id="tab-balances" class="tab-panel hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-semibold">Suggested Settlements</h2>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-medium">Minimum transfers</span>
+          </div>
+          <div id="settlementList" class="space-y-2.5"></div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+          <h2 class="text-base font-semibold mb-4">Net Member Balances</h2>
+          <div id="balanceList" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: ANALYTICS -->
+    <section id="tab-analytics" class="tab-panel hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+          <h2 class="text-base font-semibold mb-1">Spending by Category</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Excludes internal settlement payments</p>
+          <div class="relative h-64">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+          <h2 class="text-base font-semibold mb-1">Paid vs. Fair Share</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Compare what each person paid against their share</p>
+          <div class="relative h-64">
+            <canvas id="memberChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: MEMBERS -->
+    <section id="tab-members" class="tab-panel hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold">Group Members</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Add or manage people in <span id="membersGroupName" class="font-medium text-slate-700 dark:text-slate-200"></span></p>
+          </div>
+          <form id="addMemberForm" class="flex items-center gap-2">
+            <input id="newMemberInput" type="text" placeholder="Add person's name..." required maxlength="32" class="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 w-44 sm:w-52" />
+            <button type="submit" class="h-9 px-3.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium transition">Add</button>
+          </form>
+        </div>
+        <div id="memberList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-semibold text-rose-600 dark:text-rose-400">Group Data</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Everything saves automatically in your browser. Reset or delete this group if needed.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="deleteGroupBtn" class="h-9 px-3.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-sm font-medium transition">Delete Group</button>
+          <button id="resetDemoBtn" class="h-9 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition">Reset Demo Data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Expense Modal -->
+  <div id="expenseModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in">
+      <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
+        <h2 id="expenseModalTitle" class="text-base font-semibold">Add Expense</h2>
+        <button id="closeExpenseModalBtn" class="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form id="expenseForm" class="p-5 space-y-4">
+        <input type="hidden" id="expenseId" />
+
+        <div>
+          <label for="expDesc" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Description</label>
+          <input id="expDesc" type="text" required placeholder="e.g. Dinner at Highway Dhaba" class="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="expAmount" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Amount (<span id="modalCurrencySym">₹</span>)</label>
+            <input id="expAmount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label for="expDate" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Date</label>
+            <input id="expDate" type="date" required class="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="expPayer" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Paid by</label>
+            <select id="expPayer" required class="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></select>
+          </div>
+          <div>
+            <label for="expCategory" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Category</label>
+            <select id="expCategory" class="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="Food">Food &amp; Drinks</option>
+              <option value="Travel">Travel &amp; Fuel</option>
+              <option value="Stay">Stay &amp; Rent</option>
+              <option value="Fun">Fun &amp; Outings</option>
+              <option value="Utilities">Bills &amp; Utilities</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Split Mode -->
+        <div class="space-y-2.5 pt-1">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Split method</span>
+            <span id="splitValidationBadge" class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Balanced</span>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <button type="button" data-split="equal" class="split-mode-btn py-1.5 rounded-lg text-xs font-semibold transition">Equal</button>
+            <button type="button" data-split="exact" class="split-mode-btn py-1.5 rounded-lg text-xs font-semibold transition">Exact</button>
+            <button type="button" data-split="percent" class="split-mode-btn py-1.5 rounded-lg text-xs font-semibold transition">Percent</button>
+            <button type="button" data-split="shares" class="split-mode-btn py-1.5 rounded-lg text-xs font-semibold transition">Shares</button>
+          </div>
+
+          <div id="splitMembersContainer" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <button type="button" id="cancelExpenseBtn" class="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+          <button type="submit" class="h-10 px-5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition">Save Expense</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- New Group Modal -->
+  <div id="groupModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md animate-in">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-semibold">Create New Group</h2>
+        <button id="closeGroupModalBtn" class="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="groupForm" class="p-5 space-y-4">
+        <div>
+          <label for="newGroupName" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Group Name</label>
+          <input id="newGroupName" type="text" required placeholder="e.g. Goa Trip or Flat 402" class="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div>
+          <label for="newGroupMembers" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Members (comma-separated)</label>
+          <input id="newGroupMembers" type="text" required placeholder="Aarav, Priya, Rohan" class="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="cancelGroupBtn" class="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition">Cancel</button>
+          <button type="submit" class="h-10 px-5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition">Create Group</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-sm animate-in p-5 space-y-4">
+      <h3 id="confirmTitle" class="text-base font-semibold">Are you sure?</h3>
+      <p id="confirmMessage" class="text-sm text-slate-600 dark:text-slate-400"></p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="confirmCancelBtn" class="h-9 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800">Cancel</button>
+        <button id="confirmOkBtn" class="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium animate-in">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 dark:text-emerald-600"></i>
+    <span id="toastText"></span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'splitmate_state_v1';
+    const CURRENCIES = { INR: '₹', USD: '$', EUR: '€', GBP: '£', JPY: '¥' };
+    const AVATAR_COLORS = [
+      'bg-indigo-500', 'bg-emerald-500', 'bg-rose-500', 'bg-amber-500',
+      'bg-sky-500', 'bg-violet-500', 'bg-teal-500', 'bg-pink-500'
+    ];
+    const CATEGORY_META = {
+      Food: { label: 'Food & Drinks', color: '#f97316', bg: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300', icon: 'utensils' },
+      Travel: { label: 'Travel & Fuel', color: '#0ea5e9', bg: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300', icon: 'car' },
+      Stay: { label: 'Stay & Rent', color: '#8b5cf6', bg: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300', icon: 'bed-double' },
+      Fun: { label: 'Fun & Outings', color: '#ec4899', bg: 'bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300', icon: 'ticket' },
+      Utilities: { label: 'Bills & Utilities', color: '#14b8a6', bg: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300', icon: 'zap' },
+      Settlement: { label: 'Settlement', color: '#10b981', bg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300', icon: 'check-check' },
+      Other: { label: 'Other', color: '#64748b', bg: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300', icon: 'tag' }
+    };
+
+    function createDemoState() {
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        currency: 'INR',
+        darkMode: false,
+        activeGroupId: 'grp-weekend',
+        groups: [
+          {
+            id: 'grp-weekend',
+            name: 'Jaipur Weekend',
+            members: [
+              { id: 'm1', name: 'Aarav', color: AVATAR_COLORS[0] },
+              { id: 'm2', name: 'Priya', color: AVATAR_COLORS[1] },
+              { id: 'm3', name: 'Rohan', color: AVATAR_COLORS[2] },
+              { id: 'm4', name: 'Sneha', color: AVATAR_COLORS[3] }
+            ],
+            expenses: [
+              {
+                id: 'e1',
+                description: 'Hotel Stay (2 nights)',
+                amount: 6400,
+                paidBy: 'm1',
+                date: today,
+                category: 'Stay',
+                splitType: 'equal',
+                splits: { m1: 1600, m2: 1600, m3: 1600, m4: 1600 },
+                splitInputs: { m1: 1, m2: 1, m3: 1, m4: 1 }
+              },
+              {
+                id: 'e2',
+                description: 'Highway Fuel & Toll',
+                amount: 2400,
+                paidBy: 'm2',
+                date: today,
+                category: 'Travel',
+                splitType: 'equal',
+                splits: { m1: 600, m2: 600, m3: 600, m4: 600 },
+                splitInputs: { m1: 1, m2: 1, m3: 1, m4: 1 }
+              },
+              {
+                id: 'e3',
+                description: 'Rooftop Dinner',
+                amount: 3200,
+                paidBy: 'm3',
+                date: today,
+                category: 'Food',
+                splitType: 'equal',
+                splits: { m1: 800, m2: 800, m3: 800, m4: 800 },
+                splitInputs: { m1: 1, m2: 1, m3: 1, m4: 1 }
+              },
+              {
+                id: 'e4',
+                description: 'Fort Tickets & Guide',
+                amount: 1200,
+                paidBy: 'm4',
+                date: today,
+                category: 'Fun',
+                splitType: 'equal',
+                splits: { m1: 300, m2: 300, m3: 300, m4: 300 },
+                splitInputs: { m1: 1, m2: 1, m3: 1, m4: 1 }
+              }
+            ]
+          }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let activeTab = 'expenses';
+    let categoryFilter = 'All';
+    let currentSplitMode = 'equal';
+    let categoryChartInstance = null;
+    let memberChartInstance = null;
+    let confirmCallback = null;
+    let toastTimer = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.groups) && parsed.groups.length > 0) {
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return createDemoState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function getActiveGroup() {
+      let g = state.groups.find(x => x.id === state.activeGroupId);
+      if (!g) {
+        g = state.groups[0];
+        state.activeGroupId = g.id;
+      }
+      return g;
+    }
+
+    function sym() {
+      return CURRENCIES[state.currency] || '₹';
+    }
+
+    function fmt(amount) {
+      const n = Number(amount) || 0;
+      const abs = Math.abs(n);
+      const formatted = state.currency === 'INR'
+        ? abs.toLocaleString('en-IN', { minimumFractionDigits: abs % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })
+        : abs.toLocaleString('en-US', { minimumFractionDigits: abs % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+      return (n < -0.005 ? '-' : '') + sym() + formatted;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2600);
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      confirmCallback = onConfirm;
+      const m = document.getElementById('confirmModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeConfirm() {
+      const m = document.getElementById('confirmModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    function computeBalances(group) {
+      const paid = {};
+      const owed = {};
+      const net = {};
+      group.members.forEach(m => {
+        paid[m.id] = 0;
+        owed[m.id] = 0;
+        net[m.id] = 0;
+      });
+      group.expenses.forEach(e => {
+        if (paid[e.paidBy] !== undefined) {
+          paid[e.paidBy] += Number(e.amount) || 0;
+          net[e.paidBy] += Number(e.amount) || 0;
+        }
+        Object.entries(e.splits || {}).forEach(([mid, share]) => {
+          const val = Number(share) || 0;
+          if (owed[mid] !== undefined) {
+            owed[mid] += val;
+            net[mid] -= val;
+          }
+        });
+      });
+      return { paid, owed, net };
+    }
+
+    function computeSettlements(group, net) {
+      const debtors = [];
+      const creditors = [];
+      group.members.forEach(m => {
+        const val = Math.round((net[m.id] || 0) * 100) / 100;
+        if (val < -0.01) debtors.push({ id: m.id, name: m.name, color: m.color, amt: -val });
+        else if (val > 0.01) creditors.push({ id: m.id, name: m.name, color: m.color, amt: val });
+      });
+      debtors.sort((a, b) => b.amt - a.amt);
+      creditors.sort((a, b) => b.amt - a.amt);
+
+      const transfers = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const transferAmt = Math.min(debtors[i].amt, creditors[j].amt);
+        if (transferAmt > 0.01) {
+          transfers.push({
+            fromId: debtors[i].id,
+            fromName: debtors[i].name,
+            fromColor: debtors[i].color,
+            toId: creditors[j].id,
+            toName: creditors[j].name,
+            toColor: creditors[j].color,
+            amount: Math.round(transferAmt * 100) / 100
+          });
+        }
+        debtors[i].amt -= transferAmt;
+        creditors[j].amt -= transferAmt;
+        if (debtors[i].amt < 0.01) i++;
+        if (creditors[j].amt < 0.01) j++;
+      }
+      return transfers;
+    }
+
+    function applyTheme() {
+      document.documentElement.classList.toggle('dark', Boolean(state.darkMode));
+      const icon = document.getElementById('themeIcon');
+      if (icon) icon.setAttribute('data-lucide', state.darkMode ? 'sun' : 'moon');
+    }
+
+    function renderAll() {
+      applyTheme();
+      const group = getActiveGroup();
+
+      // Header selectors
+      const groupSel = document.getElementById('groupSelector');
+      groupSel.innerHTML = state.groups.map(g =>
+        `<option value="${escapeHtml(g.id)}" ${g.id === group.id ? 'selected' : ''}>${escapeHtml(g.name)}</option>`
+      ).join('');
+      document.getElementById('currencySelector').value = state.currency;
+      document.getElementById('modalCurrencySym').textContent = sym();
+
+      // KPIs
+      const realExpenses = group.expenses.filter(e => e.category !== 'Settlement');
+      const totalSpend = realExpenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+      const { paid, owed, net } = computeBalances(group);
+      const settlements = computeSettlements(group, net);
+
+      const paidByMember = {};
+      group.members.forEach(m => { paidByMember[m.id] = 0; });
+      realExpenses.forEach(e => {
+        if (paidByMember[e.paidBy] !== undefined) paidByMember[e.paidBy] += Number(e.amount) || 0;
+      });
+      let topMember = null;
+      let topPaid = 0;
+      group.members.forEach(m => {
+        if ((paidByMember[m.id] || 0) > topPaid) {
+          topPaid = paidByMember[m.id];
+          topMember = m;
+        }
+      });
+
+      document.getElementById('kpiTotal').textContent = fmt(totalSpend);
+      document.getElementById('kpiCount').textContent = `${realExpenses.length} expense${realExpenses.length === 1 ? '' : 's'}`;
+      document.getElementById('kpiAvg').textContent = fmt(group.members.length ? totalSpend / group.members.length : 0);
+      document.getElementById('kpiMembers').textContent = `${group.members.length} member${group.members.length === 1 ? '' : 's'}`;
+      document.getElementById('kpiTransfers').textContent = settlements.length;
+      document.getElementById('kpiSettledState').textContent = settlements.length === 0 ? 'All settled up' : 'To settle group';
+      document.getElementById('kpiTopSpender').textContent = topMember ? topMember.name : '—';
+      document.getElementById('kpiTopAmount').textContent = topMember ? `${fmt(topPaid)} paid` : `${sym()}0 paid`;
+
+      renderCategoryFilters();
+      renderExpenses(group);
+      renderBalances(group, net, settlements);
+      renderMembers(group, paid, owed, net);
+      if (activeTab === 'analytics') renderCharts(group, realExpenses);
+
+      lucide.createIcons();
+    }
+
+    function renderCategoryFilters() {
+      const cats = ['All', 'Food', 'Travel', 'Stay', 'Fun', 'Utilities', 'Other', 'Settlement'];
+      const bar = document.getElementById('categoryFilterBar');
+      bar.innerHTML = cats.map(c => {
+        const active = categoryFilter === c;
+        return `<button type="button" data-cat="${c}" class="cat-pill px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+          active
+            ? 'bg-brand-600 text-white'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+        }">${c}</button>`;
+      }).join('');
+    }
+
+    function renderExpenses(group) {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const memberMap = Object.fromEntries(group.members.map(m => [m.id, m]));
+
+      const filtered = group.expenses.filter(e => {
+        if (categoryFilter !== 'All' && e.category !== categoryFilter) return false;
+        if (!q) return true;
+        const payerName = (memberMap[e.paidBy]?.name || '').toLowerCase();
+        return e.description.toLowerCase().includes(q) || payerName.includes(q) || e.category.toLowerCase().includes(q);
+      }).slice().reverse();
+
+      const list = document.getElementById('expenseList');
+      if (filtered.length === 0) {
+        list.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="receipt" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-medium text-slate-700 dark:text-slate-300">No expenses found</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Click <strong>Add Expense</strong> to log a bill and split it automatically.</p>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(e => {
+        const meta = CATEGORY_META[e.category] || CATEGORY_META.Other;
+        const payer = memberMap[e.paidBy];
+        const splitCount = Object.values(e.splits || {}).filter(v => v > 0).length;
+        const splitBadge = e.category === 'Settlement'
+          ? 'Payment recorded'
+          : `${e.splitType.charAt(0).toUpperCase() + e.splitType.slice(1)} · ${splitCount} ${splitCount === 1 ? 'person' : 'people'}`;
+
+        return `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm hover:border-brand-300 dark:hover:border-brand-700 transition flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl ${meta.bg} flex items-center justify-center shrink-0">
+                <i data-lucide="${meta.icon}" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="font-semibold text-sm truncate">${escapeHtml(e.description)}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                  <span>Paid by <strong class="text-slate-700 dark:text-slate-200">${escapeHtml(payer ? payer.name : 'Unknown')}</strong></span>
+                  <span>·</span>
+                  <span>${escapeHtml(e.date)}</span>
+                  <span>·</span>
+                  <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-medium">${escapeHtml(splitBadge)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <div class="text-right mr-1">
+                <div class="font-bold text-sm sm:text-base ${e.category === 'Settlement' ? 'text-emerald-600 dark:text-emerald-400' : ''}">${fmt(e.amount)}</div>
+              </div>
+              ${e.category !== 'Settlement' ? `
+                <button data-edit-id="${escapeHtml(e.id)}" title="Edit" class="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-brand-600 flex items-center justify-center transition">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>` : ''}
+              <button data-delete-id="${escapeHtml(e.id)}" title="Delete" class="w-8 h-8 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 flex items-center justify-center transition">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderBalances(group, net, settlements) {
+      const sList = document.getElementById('settlementList');
+      if (settlements.length === 0) {
+        sList.innerHTML = `
+          <div class="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 p-6 text-center">
+            <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900 text-emerald-600 dark:text-emerald-300 flex items-center justify-center mx-auto mb-2">
+              <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            </div>
+            <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Everyone is settled up!</p>
+            <p class="text-xs text-emerald-700/80 dark:text-emerald-400 mt-0.5">No pending transfers in this group.</p>
+          </div>`;
+      } else {
+        sList.innerHTML = settlements.map((t, idx) => `
+          <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-full ${t.fromColor} text-white text-xs font-bold flex items-center justify-center shrink-0">${escapeHtml(t.fromName.slice(0, 1).toUpperCase())}</div>
+              <div class="min-w-0 text-sm">
+                <span class="font-semibold">${escapeHtml(t.fromName)}</span>
+                <span class="text-slate-500 dark:text-slate-400 mx-1">pays</span>
+                <span class="font-semibold">${escapeHtml(t.toName)}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="font-bold text-sm text-emerald-600 dark:text-emerald-400">${fmt(t.amount)}</span>
+              <button data-settle-idx="${idx}" class="h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">Settle</button>
+            </div>
+          </div>`).join('');
+        sList.querySelectorAll('[data-settle-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const t = settlements[Number(btn.dataset.settleIdx)];
+            if (!t) return;
+            const today = new Date().toISOString().slice(0, 10);
+            group.expenses.push({
+              id: 'set-' + Date.now(),
+              description: `${t.fromName} settled up with ${t.toName}`,
+              amount: t.amount,
+              paidBy: t.fromId,
+              date: today,
+              category: 'Settlement',
+              splitType: 'exact',
+              splits: { [t.toId]: t.amount },
+              splitInputs: { [t.toId]: t.amount }
+            });
+            saveState();
+            renderAll();
+            showToast(`Recorded ${fmt(t.amount)} payment`);
+          });
+        });
+      }
+
+      const bList = document.getElementById('balanceList');
+      const maxAbs = Math.max(1, ...group.members.map(m => Math.abs(net[m.id] || 0)));
+      bList.innerHTML = group.members.map(m => {
+        const val = Math.round((net[m.id] || 0) * 100) / 100;
+        const pct = Math.min(100, Math.round((Math.abs(val) / maxAbs) * 100));
+        const statusClass = val > 0.01 ? 'text-emerald-600 dark:text-emerald-400' : val < -0.01 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500';
+        const barClass = val > 0.01 ? 'bg-emerald-500' : val < -0.01 ? 'bg-rose-500' : 'bg-slate-300';
+        const statusText = val > 0.01 ? `gets back ${fmt(val)}` : val < -0.01 ? `owes ${fmt(-val)}` : 'settled up';
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-full ${m.color} text-white text-xs font-bold flex items-center justify-center">${escapeHtml(m.name.slice(0, 1).toUpperCase())}</div>
+                <span class="font-semibold text-sm">${escapeHtml(m.name)}</span>
+              </div>
+              <span class="text-sm font-bold ${statusClass}">${statusText}</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <div class="h-full ${barClass} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderMembers(group, paid, owed, net) {
+      document.getElementById('membersGroupName').textContent = group.name;
+      const list = document.getElementById('memberList');
+      list.innerHTML = group.members.map(m => {
+        const isUsed = group.expenses.some(e => e.paidBy === m.id || (e.splits && e.splits[m.id] > 0));
+        return `
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-full ${m.color} text-white font-bold flex items-center justify-center shrink-0">${escapeHtml(m.name.slice(0, 1).toUpperCase())}</div>
+              <div class="min-w-0">
+                <div class="font-semibold text-sm truncate">${escapeHtml(m.name)}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">Paid ${fmt(paid[m.id] || 0)} · Share ${fmt(owed[m.id] || 0)}</div>
+              </div>
+            </div>
+            <button data-remove-member="${escapeHtml(m.id)}" title="${isUsed ? 'Has expenses' : 'Remove member'}" class="w-8 h-8 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/60 text-slate-400 hover:text-rose-600 flex items-center justify-center transition ${group.members.length <= 2 ? 'opacity-40 cursor-not-allowed' : ''}">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>`;
+      }).join('');
+    }
+
+    function renderCharts(group, realExpenses) {
+      const textColor = state.darkMode ? '#cbd5e1' : '#475569';
+      const gridColor = state.darkMode ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.22)';
+
+      // Category Doughnut
+      const catTotals = {};
+      realExpenses.forEach(e => {
+        catTotals[e.category] = (catTotals[e.category] || 0) + (Number(e.amount) || 0);
+      });
+      const catLabels = Object.keys(catTotals);
+      const catData = catLabels.map(k => catTotals[k]);
+      const catColors = catLabels.map(k => (CATEGORY_META[k] || CATEGORY_META.Other).color);
+
+      if (categoryChartInstance) categoryChartInstance.destroy();
+      const catCtx = document.getElementById('categoryChart').getContext('2d');
+      categoryChartInstance = new Chart(catCtx, {
+        type: 'doughnut',
+        data: {
+          labels: catLabels.length ? catLabels : ['No expenses'],
+          datasets: [{
+            data: catData.length ? catData : [1],
+            backgroundColor: catColors.length ? catColors : ['#cbd5e1'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '62%',
+          plugins: {
+            legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 12 } } },
+            tooltip: {
+              callbacks: {
+                label: ctx => catLabels.length ? ` ${ctx.label}: ${fmt(ctx.parsed)}` : ' No data yet'
+              }
+            }
+          }
+        }
+      });
+
+      // Member Paid vs Fair Share Bar Chart
+      const paidReal = {};
+      const owedReal = {};
+      group.members.forEach(m => { paidReal[m.id] = 0; owedReal[m.id] = 0; });
+      realExpenses.forEach(e => {
+        if (paidReal[e.paidBy] !== undefined) paidReal[e.paidBy] += Number(e.amount) || 0;
+        Object.entries(e.splits || {}).forEach(([mid, v]) => {
+          if (owedReal[mid] !== undefined) owedReal[mid] += Number(v) || 0;
+        });
+      });
+
+      if (memberChartInstance) memberChartInstance.destroy();
+      const memCtx = document.getElementById('memberChart').getContext('2d');
+      memberChartInstance = new Chart(memCtx, {
+        type: 'bar',
+        data: {
+          labels: group.members.map(m => m.name),
+          datasets: [
+            { label: 'Paid', data: group.members.map(m => paidReal[m.id] || 0), backgroundColor: '#6366f1', borderRadius: 6 },
+            { label: 'Fair Share', data: group.members.map(m => owedReal[m.id] || 0), backgroundColor: '#10b981', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { ticks: { color: textColor }, grid: { display: false } },
+            y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+          },
+          plugins: {
+            legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12 } },
+            tooltip: {
+              callbacks: {
+                label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.parsed.y)}`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // --- Expense Modal Logic ---
+    function openExpenseModal(editExpense = null) {
+      const group = getActiveGroup();
+      document.getElementById('expenseModalTitle').textContent = editExpense ? 'Edit Expense' : 'Add Expense';
+      document.getElementById('expenseId').value = editExpense ? editExpense.id : '';
+      document.getElementById('expDesc').value = editExpense ? editExpense.description : '';
+      document.getElementById('expAmount').value = editExpense ? editExpense.amount : '';
+      document.getElementById('expDate').value = editExpense ? editExpense.date : new Date().toISOString().slice(0, 10);
+      document.getElementById('expCategory').value = editExpense ? editExpense.category : 'Food';
+      document.getElementById('modalCurrencySym').textContent = sym();
+
+      const payerSel = document.getElementById('expPayer');
+      payerSel.innerHTML = group.members.map(m =>
+        `<option value="${escapeHtml(m.id)}" ${editExpense && editExpense.paidBy === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`
+      ).join('');
+
+      currentSplitMode = editExpense ? editExpense.splitType : 'equal';
+      renderSplitInputs(group, editExpense);
+      updateSplitModeButtons();
+
+      const modal = document.getElementById('expenseModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeExpenseModal() {
+      const modal = document.getElementById('expenseModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function updateSplitModeButtons() {
+      document.querySelectorAll('.split-mode-btn').forEach(btn => {
+        const active = btn.dataset.split === currentSplitMode;
+        btn.className = 'split-mode-btn py-1.5 rounded-lg text-xs font-semibold transition ' + (
+          active
+            ? 'bg-white dark:bg-slate-900 text-brand-600 dark:text-brand-400 shadow-sm'
+            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+        );
+      });
+    }
+
+    function renderSplitInputs(group, editExpense = null) {
+      const container = document.getElementById('splitMembersContainer');
+      const totalAmt = Number(document.getElementById('expAmount').value) || 0;
+      const n = group.members.length || 1;
+
+      container.innerHTML = group.members.map(m => {
+        const existing = editExpense && editExpense.splitInputs ? editExpense.splitInputs[m.id] : undefined;
+        let defaultVal = '';
+        if (currentSplitMode === 'equal') {
+          const checked = editExpense ? (existing > 0) : true;
+          return `
+            <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 cursor-pointer">
+              <div class="flex items-center gap-2.5">
+                <input type="checkbox" data-split-member="${escapeHtml(m.id)}" ${checked ? 'checked' : ''} class="w-4 h-4 rounded accent-indigo-600" />
+                <div class="w-6 h-6 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center">${escapeHtml(m.name.slice(0, 1).toUpperCase())}</div>
+                <span class="text-sm font-medium">${escapeHtml(m.name)}</span>
+              </div>
+              <span data-split-preview="${escapeHtml(m.id)}" class="text-xs font-semibold text-slate-600 dark:text-slate-300">${sym()}0</span>
+            </label>`;
+        } else if (currentSplitMode === 'exact') {
+          defaultVal = existing !== undefined ? existing : (totalAmt > 0 ? (totalAmt / n).toFixed(2) : '');
+          return `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center">${escapeHtml(m.name.slice(0, 1).toUpperCase())}</div>
+                <span class="text-sm font-medium">${escapeHtml(m.name)}</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <span class="text-xs text-slate-500">${sym()}</span>
+                <input type="number" step="0.01" min="0" data-split-member="${escapeHtml(m.id)}" value="${defaultVal}" placeholder="0" class="w-24 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-right font-medium focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
+            </div>`;
+        } else if (currentSplitMode === 'percent') {
+          defaultVal = existing !== undefined ? existing : (100 / n).toFixed(1);
+          return `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center">${escapeHtml(m.name.slice(0, 1).toUpperCase())}</div>
+                <span class="text-sm font-medium">${escapeHtml(m.name)}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span data-split-preview="${escapeHtml(m.id)}" class="text-xs text-slate-500">${sym()}0</span>
+                <input type="number" step="0.1" min="0" data-split-member="${escapeHtml(m.id)}" value="${defaultVal}" placeholder="0" class="w-20 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-right font-medium focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                <span class="text-xs text-slate-500">%</span>
+              </div>
+            </div>`;
+        } else {
+          defaultVal = existing !== undefined ? existing : 1;
+          return `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-full ${m.color} text-white text-[10px] font-bold flex items-center justify-center">${escapeHtml(m.name.slice(0, 1).toUpperCase())}</div>
+                <span class="text-sm font-medium">${escapeHtml(m.name)}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span data-split-preview="${escapeHtml(m.id)}" class="text-xs text-slate-500">${sym()}0</span>
+                <input type="number" step="1" min="0" data-split-member="${escapeHtml(m.id)}" value="${defaultVal}" placeholder="1" class="w-16 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-right font-medium focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                <span class="text-xs text-slate-500">sh</span>
+              </div>
+            </div>`;
+        }
+      }).join('');
+
+      container.querySelectorAll('[data-split-member]').forEach(el => {
+        el.addEventListener('input', updateSplitPreviewAndValidation);
+        el.addEventListener('change', updateSplitPreviewAndValidation);
+      });
+      updateSplitPreviewAndValidation();
+    }
+
+    function readSplitCalculation() {
+      const totalAmt = Number(document.getElementById('expAmount').value) || 0;
+      const inputs = Array.from(document.querySelectorAll('[data-split-member]'));
+      const splitInputs = {};
+      const splits = {};
+      let valid = true;
+      let badgeText = 'Balanced';
+
+      if (currentSplitMode === 'equal') {
+        const selected = inputs.filter(el => el.checked).map(el => el.dataset.splitMember);
+        inputs.forEach(el => { splitInputs[el.dataset.splitMember] = el.checked ? 1 : 0; });
+        if (selected.length === 0) {
+          valid = false;
+          badgeText = 'Pick at least 1 person';
+        } else {
+          const perPerson = totalAmt / selected.length;
+          selected.forEach(id => { splits[id] = Math.round(perPerson * 100) / 100; });
+          badgeText = `${fmt(perPerson)} each`;
+        }
+      } else if (currentSplitMode === 'exact') {
+        let sum = 0;
+        inputs.forEach(el => {
+          const v = Math.max(0, Number(el.value) || 0);
+          splitInputs[el.dataset.splitMember] = v;
+          splits[el.dataset.splitMember] = Math.round(v * 100) / 100;
+          sum += v;
+        });
+        const diff = Math.round((totalAmt - sum) * 100) / 100;
+        if (Math.abs(diff) > 0.05) {
+          valid = false;
+          badgeText = diff > 0 ? `${fmt(diff)} left` : `${fmt(-diff)} over`;
+        } else {
+          badgeText = 'Exact match';
+        }
+      } else if (currentSplitMode === 'percent') {
+        let sumPct = 0;
+        inputs.forEach(el => {
+          const v = Math.max(0, Number(el.value) || 0);
+          splitInputs[el.dataset.splitMember] = v;
+          sumPct += v;
+          splits[el.dataset.splitMember] = Math.round((totalAmt * v / 100) * 100) / 100;
+        });
+        const diffPct = Math.round((100 - sumPct) * 10) / 10;
+        if (Math.abs(diffPct) > 0.2) {
+          valid = false;
+          badgeText = diffPct > 0 ? `${diffPct}% left` : `${-diffPct}% over`;
+        } else {
+          badgeText = '100% allocated';
+        }
+      } else {
+        let sumShares = 0;
+        inputs.forEach(el => {
+          const v = Math.max(0, Number(el.value) || 0);
+          splitInputs[el.dataset.splitMember] = v;
+          sumShares += v;
+        });
+        if (sumShares <= 0) {
+          valid = false;
+          badgeText = 'Add at least 1 share';
+        } else {
+          inputs.forEach(el => {
+            const v = splitInputs[el.dataset.splitMember];
+            splits[el.dataset.splitMember] = Math.round((totalAmt * v / sumShares) * 100) / 100;
+          });
+          badgeText = `${sumShares} total shares`;
+        }
+      }
+
+      return { splits, splitInputs, valid, badgeText };
+    }
+
+    function updateSplitPreviewAndValidation() {
+      const { splits, valid, badgeText } = readSplitCalculation();
+      document.querySelectorAll('[data-split-preview]').forEach(el => {
+        const id = el.dataset.splitPreview;
+        el.textContent = fmt(splits[id] || 0);
+      });
+      const badge = document.getElementById('splitValidationBadge');
+      badge.textContent = badgeText;
+      badge.className = 'text-xs font-medium px-2 py-0.5 rounded-full ' + (
+        valid
+          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+          : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+      );
+    }
+
+    function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+      }
+      return Promise.resolve(legacyCopy(text));
+    }
+
+    function legacyCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    // --- Event Listeners ---
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const isAct = b.dataset.tab === activeTab;
+          b.classList.toggle('tab-active', isAct);
+          b.classList.toggle('text-slate-600', !isAct);
+          b.classList.toggle('dark:text-slate-300', !isAct);
+        });
+        document.querySelectorAll('.tab-panel').forEach(panel => {
+          panel.classList.toggle('hidden', panel.id !== `tab-${activeTab}`);
+        });
+        if (activeTab === 'analytics') {
+          const group = getActiveGroup();
+          renderCharts(group, group.expenses.filter(e => e.category !== 'Settlement'));
+        }
+      });
+    });
+
+    document.getElementById('categoryFilterBar').addEventListener('click', e => {
+      const pill = e.target.closest('[data-cat]');
+      if (!pill) return;
+      categoryFilter = pill.dataset.cat;
+      renderCategoryFilters();
+      renderExpenses(getActiveGroup());
+      lucide.createIcons();
+    });
+
+    document.getElementById('searchInput').addEventListener('input', () => {
+      renderExpenses(getActiveGroup());
+      lucide.createIcons();
+    });
+
+    document.getElementById('expenseList').addEventListener('click', e => {
+      const editBtn = e.target.closest('[data-edit-id]');
+      const delBtn = e.target.closest('[data-delete-id]');
+      const group = getActiveGroup();
+      if (editBtn) {
+        const exp = group.expenses.find(x => x.id === editBtn.dataset.editId);
+        if (exp) openExpenseModal(exp);
+      } else if (delBtn) {
+        const exp = group.expenses.find(x => x.id === delBtn.dataset.deleteId);
+        if (!exp) return;
+        openConfirm('Delete Expense', `Remove "${exp.description}" (${fmt(exp.amount)})?`, () => {
+          group.expenses = group.expenses.filter(x => x.id !== exp.id);
+          saveState();
+          renderAll();
+          showToast('Expense deleted');
+        });
+      }
+    });
+
+    document.getElementById('memberList').addEventListener('click', e => {
+      const remBtn = e.target.closest('[data-remove-member]');
+      if (!remBtn) return;
+      const group = getActiveGroup();
+      if (group.members.length <= 2) {
+        showToast('Keep at least 2 members in a group');
+        return;
+      }
+      const mid = remBtn.dataset.removeMember;
+      const isUsed = group.expenses.some(ex => ex.paidBy === mid || (ex.splits && ex.splits[mid] > 0));
+      if (isUsed) {
+        showToast('Cannot remove a member linked to expenses');
+        return;
+      }
+      const m = group.members.find(x => x.id === mid);
+      group.members = group.members.filter(x => x.id !== mid);
+      saveState();
+      renderAll();
+      showToast(`Removed ${m ? m.name : 'member'}`);
+    });
+
+    document.getElementById('addMemberForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const input = document.getElementById('newMemberInput');
+      const name = input.value.trim();
+      if (!name) return;
+      const group = getActiveGroup();
+      group.members.push({
+        id: 'm-' + Date.now(),
+        name,
+        color: AVATAR_COLORS[group.members.length % AVATAR_COLORS.length]
+      });
+      input.value = '';
+      saveState();
+      renderAll();
+      showToast(`Added ${name}`);
+    });
+
+    document.getElementById('openAddExpenseBtn').addEventListener('click', () => openExpenseModal(null));
+    document.getElementById('closeExpenseModalBtn').addEventListener('click', closeExpenseModal);
+    document.getElementById('cancelExpenseBtn').addEventListener('click', closeExpenseModal);
+    document.getElementById('expAmount').addEventListener('input', updateSplitPreviewAndValidation);
+
+    document.querySelectorAll('.split-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentSplitMode = btn.dataset.split;
+        updateSplitModeButtons();
+        renderSplitInputs(getActiveGroup(), null);
+      });
+    });
+
+    document.getElementById('expenseForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const group = getActiveGroup();
+      const id = document.getElementById('expenseId').value;
+      const description = document.getElementById('expDesc').value.trim();
+      const amount = Math.round((Number(document.getElementById('expAmount').value) || 0) * 100) / 100;
+      const date = document.getElementById('expDate').value;
+      const paidBy = document.getElementById('expPayer').value;
+      const category = document.getElementById('expCategory').value;
+
+      if (!description || amount <= 0) {
+        showToast('Enter a valid description and amount');
+        return;
+      }
+
+      const { splits, splitInputs, valid, badgeText } = readSplitCalculation();
+      if (!valid) {
+        showToast(`Fix split before saving: ${badgeText}`);
+        return;
+      }
+
+      const record = { id: id || ('e-' + Date.now()), description, amount, paidBy, date, category, splitType: currentSplitMode, splits, splitInputs };
+      if (id) {
+        const idx = group.expenses.findIndex(x => x.id === id);
+        if (idx >= 0) group.expenses[idx] = record;
+        showToast('Expense updated');
+      } else {
+        group.expenses.push(record);
+        showToast('Expense added');
+      }
+      saveState();
+      closeExpenseModal();
+      renderAll();
+    });
+
+    document.getElementById('groupSelector').addEventListener('change', e => {
+      state.activeGroupId = e.target.value;
+      categoryFilter = 'All';
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('currencySelector').addEventListener('change', e => {
+      state.currency = e.target.value;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      state.darkMode = !state.darkMode;
+      saveState();
+      renderAll();
+    });
+
+    document.getElementById('openNewGroupBtn').addEventListener('click', () => {
+      document.getElementById('newGroupName').value = '';
+      document.getElementById('newGroupMembers').value = '';
+      const m = document.getElementById('groupModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    });
+
+    document.getElementById('closeGroupModalBtn').addEventListener('click', () => {
+      document.getElementById('groupModal').classList.add('hidden');
+      document.getElementById('groupModal').classList.remove('flex');
+    });
+    document.getElementById('cancelGroupBtn').addEventListener('click', () => {
+      document.getElementById('groupModal').classList.add('hidden');
+      document.getElementById('groupModal').classList.remove('flex');
+    });
+
+    document.getElementById('groupForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = document.getElementById('newGroupName').value.trim();
+      const membersRaw = document.getElementById('newGroupMembers').value
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (!name || membersRaw.length < 2) {
+        showToast('Enter a group name and at least 2 members');
+        return;
+      }
+      const newGroup = {
+        id: 'grp-' + Date.now(),
+        name,
+        members: membersRaw.map((mName, i) => ({
+          id: 'm-' + Date.now() + '-' + i,
+          name: mName,
+          color: AVATAR_COLORS[i % AVATAR_COLORS.length]
+        })),
+        expenses: []
+      };
+      state.groups.push(newGroup);
+      state.activeGroupId = newGroup.id;
+      saveState();
+      document.getElementById('groupModal').classList.add('hidden');
+      document.getElementById('groupModal').classList.remove('flex');
+      renderAll();
+      showToast(`Created "${name}"`);
+    });
+
+    document.getElementById('deleteGroupBtn').addEventListener('click', () => {
+      if (state.groups.length <= 1) {
+        showToast('You need at least one group');
+        return;
+      }
+      const group = getActiveGroup();
+      openConfirm('Delete Group', `Delete "${group.name}" and all its expenses?`, () => {
+        state.groups = state.groups.filter(g => g.id !== group.id);
+        state.activeGroupId = state.groups[0].id;
+        saveState();
+        renderAll();
+        showToast(`Deleted "${group.name}"`);
+      });
+    });
+
+    document.getElementById('resetDemoBtn').addEventListener('click', () => {
+      openConfirm('Reset Demo Data', 'Replace all current groups and expenses with the sample trip?', () => {
+        state = createDemoState();
+        categoryFilter = 'All';
+        saveState();
+        renderAll();
+        showToast('Demo data restored');
+      });
+    });
+
+    document.getElementById('copySummaryBtn').addEventListener('click', () => {
+      const group = getActiveGroup();
+      const realExpenses = group.expenses.filter(e => e.category !== 'Settlement');
+      const total = realExpenses.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+      const { net } = computeBalances(group);
+      const settlements = computeSettlements(group, net);
+
+      const lines = [
+        `${group.name} — Expense Summary`,
+        `Total spend: ${fmt(total)} (${realExpenses.length} expenses)`,
+        ''
+      ];
+      if (settlements.length === 0) {
+        lines.push('All settled up!');
+      } else {
+        lines.push('Suggested settlements:');
+        settlements.forEach(t => lines.push(`- ${t.fromName} pays ${t.toName}: ${fmt(t.amount)}`));
+      }
+      copyTextFallback(lines.join('\n')).then(() => showToast('Summary copied to clipboard'));
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', () => {
+      const group = getActiveGroup();
+      const memberMap = Object.fromEntries(group.members.map(m => [m.id, m.name]));
+      const headers = ['Date', 'Description', 'Category', 'Amount', 'Currency', 'Paid By', 'Split Type'];
+      const rows = group.expenses.map(e => [
+        e.date,
+        `"${String(e.description).replace(/"/g, '""')}"`,
+        e.category,
+        e.amount,
+        state.currency,
+        `"${String(memberMap[e.paidBy] || '').replace(/"/g, '""')}"`,
+        e.splitType
+      ].join(','));
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${group.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_expenses.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('CSV exported');
+    });
+
+    document.getElementById('confirmCancelBtn').addEventListener('click', closeConfirm);
+    document.getElementById('confirmOkBtn').addEventListener('click', () => {
+      const cb = confirmCallback;
+      closeConfirm();
+      if (cb) cb();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
